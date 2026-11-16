@@ -90,7 +90,7 @@
        cursor:pointer}
   .copyBtn:hover{border-color:var(--accent); color:var(--accent)}
   .copyBtn.copied{border-color:#3ddc97; color:#3ddc97}
-  .yes{color:var(--uno); font-weight:700}
+  .yes{color:var(--out); font-weight:700}
   .no{color:var(--none)}
   .muted{color:var(--muted)}
   .mods{font-size:.74rem; color:var(--muted); direction:ltr}
@@ -228,18 +228,10 @@
    پارامتر URL (مثل Google که از ?key= استفاده می‌کند). همه از طریق پروکسیِ
    تنظیم‌شده در بخش «پروکسی CORS و کلید API» عبور می‌کنند. */
 const PROVIDERS = [
-  { key:"openrouter", label:"OpenRouter",  url:"https://openrouter.ai/api/v1/models",
-    auth:"header", needsKey:false, keyHint:"sk-or-... (اختیاری)" },
-  { key:"unorouter",  label:"UnoRouter",   url:"https://api.unorouter.com/v1/models",
-    auth:"header", needsKey:true,  keyHint:"کلید UnoRouter" },
   { key:"groq",       label:"Groq",        url:"https://api.groq.com/openai/v1/models",
     auth:"header", needsKey:true,  keyHint:"gsk_..." },
   { key:"google",     label:"Google",      url:"https://generativelanguage.googleapis.com/v1beta/models",
-    auth:"query",  queryParam:"key", needsKey:true, keyHint:"AIza..." },
-  { key:"mistral",    label:"Mistral AI",  url:"https://api.mistral.ai/v1/models",
-    auth:"header", needsKey:true,  keyHint:"کلید Mistral" },
-  { key:"tomdacat",   label:"TomDaCat",    url:"https://ai.tomdacat.com/api/models",
-    auth:"header", needsKey:false, keyHint:"tdcc_... (اختیاری)" }
+    auth:"query",  queryParam:"key", needsKey:true, keyHint:"AIza..." }
 ];
 
 /* ================= ارائه‌دهنده‌های سفارشی (افزوده‌شده توسط کاربر) =================
@@ -521,77 +513,6 @@ function guessBrand(id, fallback){
    مدل‌های DeepSeek روی routerهای دیگر) رایگان‌بودن را در id مشخص می‌کنند */
 function isFreeId(id){ return /[:\-]free$/i.test(String(id || "")); }
 
-/* OpenRouter: pricing.prompt/completion به دلار به ازای هر توکن است */
-function normalizeOpenRouter(raw){
-  const arch = raw.architecture || {};
-  const inMods = arr(arch.input_modalities);
-  const outMods = arr(arch.output_modalities);
-  const p = raw.pricing || {};
-  const toPerM = v => (v == null || v === "" || Number(v) < 0) ? null : Number(v) * 1e6;
-  const priceIn = toPerM(p.prompt);
-  const priceOut = toPerM(p.completion);
-  const category = outMods.includes("image") ? "image"
-    : outMods.includes("audio") ? "audio"
-    : outMods.includes("video") ? "video"
-    : "chat";
-  return {
-    id: raw.id, name: raw.name || raw.id,
-    brand: guessBrand(raw.id, (raw.name || "").split(":")[0]),
-    category,
-    inMods: inMods.length ? inMods : ["text"], outMods: outMods.length ? outMods : ["text"],
-    ctx: raw.context_length ?? raw.top_provider?.context_length ?? null,
-    maxTokens: raw.top_provider?.max_completion_tokens ?? raw.max_completion_tokens ?? null,
-    minTokens: raw.top_provider?.min_completion_tokens ?? raw.min_completion_tokens ?? null,
-    priceIn, priceOut,
-    free: isFreeId(raw.id) || (priceIn === 0 && priceOut === 0),
-    tools: arr(raw.supported_parameters).includes("tools"),
-    reasoning: !!(raw.reasoning && (raw.reasoning.mandatory || raw.reasoning.default_enabled)),
-    created: toMs(raw.created),
-    description: raw.description || "",
-    raw
-  };
-}
-
-
-
-/* UnoRouter: مسیرهای فیلد تأیید نشده — چند احتمال متداول را امتحان می‌کنیم */
-function normalizeUnoRouter(raw){
-  const arch = raw.architecture || {};
-  const inMods = arr(arch.input_modalities ?? raw.input_modalities);
-  const outMods = arr(arch.output_modalities ?? raw.output_modalities);
-  const p = raw.pricing || {};
-  let priceIn = null, priceOut = null;
-  if (p.prompt != null || p.completion != null){
-    /* مثل OpenRouter: دلار به ازای هر توکن */
-    priceIn = p.prompt != null ? Number(p.prompt) * 1e6 : null;
-    priceOut = p.completion != null ? Number(p.completion) * 1e6 : null;
-  } else if (p.input != null || p.output != null){
-    /* مثل Together: از قبل به ازای هر ۱M توکن */
-    priceIn = p.input != null ? Number(p.input) : null;
-    priceOut = p.output != null ? Number(p.output) : null;
-  }
-  const category = outMods.includes("image") ? "image"
-    : outMods.includes("audio") ? "audio"
-    : "chat";
-  return {
-    id: raw.id, name: raw.name || raw.id,
-    brand: raw.owned_by || raw.owner || raw.provider || guessBrand(raw.id, ""),
-    category,
-    inMods: inMods.length ? inMods : ["text"], outMods: outMods.length ? outMods : ["text"],
-    ctx: raw.context_length ?? raw.max_tokens ?? raw.context_window ?? null,
-    maxTokens: raw.max_completion_tokens ?? raw.max_output_tokens ?? raw.top_provider?.max_completion_tokens ?? null,
-    minTokens: raw.min_completion_tokens ?? raw.min_output_tokens ?? null,
-    priceIn, priceOut,
-    free: isFreeId(raw.id) || (priceIn === 0 && priceOut === 0) || raw.free === true,
-    tools: arr(raw.supported_parameters).includes("tools") || null,
-    reasoning: raw.reasoning != null ? !!raw.reasoning : null,
-    created: toMs(raw.created),
-    description: raw.description || "",
-    raw
-  };
-}
-
-
 
 /* Groq: شِمای سازگار با OpenAI؛ قیمت‌گذاری در همین اندپوینت اعلام نمی‌شود */
 function normalizeGroq(raw){
@@ -645,58 +566,6 @@ function normalizeGoogle(raw){
     raw
   };
 }
-
-
-
-/* Mistral AI: شِمای سازگار با OpenAI؛ قیمت‌گذاری در همین اندپوینت اعلام نمی‌شود */
-function normalizeMistral(raw){
-  const cap = raw.capabilities || {};
-  return {
-    id: raw.id, name: raw.name || raw.id,
-    brand: "Mistral AI",
-    category: "chat",
-    inMods: cap.vision ? ["text","image"] : ["text"],
-    outMods: ["text"],
-    ctx: raw.max_context_length ?? null,
-    maxTokens: raw.max_completion_tokens ?? raw.max_output_tokens ?? null,
-    minTokens: raw.min_completion_tokens ?? raw.min_output_tokens ?? null,
-    priceIn: null, priceOut: null,
-    free: isFreeId(raw.id) || null,
-    tools: cap.function_calling === true || null,
-    reasoning: null,
-    created: toMs(raw.created),
-    description: raw.description || "",
-    raw
-  };
-}
-
-/* TomDaCat: capabilities شامل tools/vision؛ رایگان/پولی بودن از pricing.paid_only می‌آید
-   (نه از پسوند ":free" در id — TomDaCat آن قرارداد را استفاده نمی‌کند) */
-function normalizeTomdacat(raw){
-  const caps = arr(raw.capabilities).map(String);
-  const p = raw.pricing || {};
-  const free = p.paid_only === false ? true
-    : p.paid_only === true ? false
-    : (isFreeId(raw.id) || null);
-  return {
-    id: raw.id, name: raw.id,
-    brand: "TomDaCat",
-    category: "chat",
-    inMods: caps.includes("vision") ? ["text","image"] : ["text"],
-    outMods: ["text"],
-    ctx: null,
-    maxTokens: raw.max_tokens ?? raw.max_output_tokens ?? p.max_tokens ?? null,
-    minTokens: raw.min_tokens ?? raw.min_output_tokens ?? null,
-    priceIn: null, priceOut: null,
-    free,
-    tools: caps.some(c => /tool|function/i.test(c)) || null,
-    reasoning: null,
-    created: toMs(raw.created),
-    description: raw.tomdacat_code?.premium ? "پرمیوم — در سهمیهٔ هفتگی جداگانه محاسبه می‌شود" : "",
-    raw
-  };
-}
-
 /* شِمای ناشناخته (Bynara،): حدس محتاطانه بر پایهٔ الگوی رایج OpenAI-compatible */
 function normalizeGeneric(raw, brandFallback){
   return {
@@ -717,14 +586,9 @@ function normalizeGeneric(raw, brandFallback){
 }
 
 const NORMALIZERS = {
-  openrouter: normalizeOpenRouter,
-  unorouter:  normalizeUnoRouter,
+  
   groq:       normalizeGroq,
   google:     normalizeGoogle,
-  mistral:    normalizeMistral,
-  tomdacat:   normalizeTomdacat,
-  bynara:     raw => normalizeGeneric(raw, "Bynara"),
-  
 };
 
 async function fetchProvider(p){
