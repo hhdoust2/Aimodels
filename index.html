@@ -228,8 +228,6 @@
    پارامتر URL (مثل Google که از ?key= استفاده می‌کند). همه از طریق پروکسیِ
    تنظیم‌شده در بخش «پروکسی CORS و کلید API» عبور می‌کنند. */
 const PROVIDERS = [
-  { key:"groq",       label:"Groq",        url:"https://api.groq.com/openai/v1/models",
-    auth:"header", needsKey:true,  keyHint:"gsk_..." },
   { key:"google",     label:"Google",      url:"https://generativelanguage.googleapis.com/v1beta/models",
     auth:"query",  queryParam:"key", needsKey:true, keyHint:"AIza..." }
 ];
@@ -511,32 +509,8 @@ function guessBrand(id, fallback){
    در شناسه، مدل‌های رایگان را مشخص می‌کنند — مثلاً "…:free" */
 /* برخی routerها با پسوند ":free" (مثل OpenRouter) و برخی با "-free" (مثل بعضی
    مدل‌های DeepSeek روی routerهای دیگر) رایگان‌بودن را در id مشخص می‌کنند */
+  
 function isFreeId(id){ return /[:\-]free$/i.test(String(id || "")); }
-
-
-/* Groq: شِمای سازگار با OpenAI؛ قیمت‌گذاری در همین اندپوینت اعلام نمی‌شود */
-function normalizeGroq(raw){
-  const id = String(raw.id || "");
-  const isAudio = /whisper|tts|speech/i.test(id);
-  const category = isAudio ? "audio" : "chat";
-  const outAudio = /-tts/i.test(id);
-  return {
-    id: raw.id, name: raw.id,
-    brand: "Groq",
-    category,
-    inMods: isAudio ? ["audio"] : ["text"],
-    outMods: isAudio ? (outAudio ? ["audio"] : ["text"]) : ["text"],
-    ctx: raw.context_window ?? raw.context_length ?? null,
-    maxTokens: raw.max_completion_tokens ?? null,
-    minTokens: null,
-    priceIn: null, priceOut: null,
-    free: isFreeId(id) || null,
-    tools: null, reasoning: null,
-    created: toMs(raw.created),
-    description: raw.active === false ? "غیرفعال" : "",
-    raw
-  };
-}
 
 /* Google Generative Language: name به‌صورت "models/gemini-..." است */
 function normalizeGoogle(raw){
@@ -566,7 +540,7 @@ function normalizeGoogle(raw){
     raw
   };
 }
-/* شِمای ناشناخته (Bynara،): حدس محتاطانه بر پایهٔ الگوی رایج OpenAI-compatible */
+/* شِمای ناشناخته: حدس محتاطانه بر پایهٔ الگوی رایج OpenAI-compatible */
 function normalizeGeneric(raw, brandFallback){
   return {
     id: raw.id || raw.name, name: raw.name || raw.id,
@@ -586,8 +560,7 @@ function normalizeGeneric(raw, brandFallback){
 }
 
 const NORMALIZERS = {
-  
-  groq:       normalizeGroq,
+
   google:     normalizeGoogle,
 };
 
